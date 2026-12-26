@@ -26,8 +26,27 @@ export async function dollarVenues(
   if (exchange === "coinbase") {
     const { CBAdvancedTradeClient } = await import("coinbase-api");
     const client = new CBAdvancedTradeClient(auth, net);
-    const product_id = perp ? base + "-PERP-INTX" : base + "-" + quote;
-    const p = await client.getPublicProduct({ product_id });
+    let product_id = perp ? base + "-PERP-INTX" : base + "-" + quote;
+    let p;
+    try {
+      p = await client.getPublicProduct({ product_id });
+    } catch (err) {
+      if (!perp) throw err;
+      const list = await client.getPublicProducts({ product_type: "FUTURE" });
+      const match = (list.products ?? []).find(
+        (x) =>
+          !x.trading_disabled &&
+          !x.is_disabled &&
+          !x.cancel_only &&
+          (x.display_name?.toUpperCase() === base + " PERP" ||
+            (x.future_product_details?.contract_root_unit?.toUpperCase() ===
+              base &&
+              x.display_name?.toUpperCase().includes("PERP"))),
+      );
+      check(match?.product_id);
+      product_id = match.product_id;
+      p = await client.getPublicProduct({ product_id });
+    }
     check(
       p.product_id === product_id &&
         !p.trading_disabled &&

@@ -83,3 +83,35 @@ This project uses the Siebly SDKs because they make signing, types, and reconnec
 ## Verification
 
 Run `npm run typecheck`, `npm run build`, `npm run lint`, `npm test` and `npm run verify:package`. Offline tests use loopback SDK calls and generated credentials. `npm run test:live` exits 2 unless `CHASE_LIMIT_LIVE_DATA=1` explicitly enables public quotes on all ten venues for both markets.
+
+## Sample live output
+
+Verified keyless live output (`node dist/cli.js plan --exchange bybit --symbol BTC-USD --market perp --side buy --quantity 0.001 --max-notional-usd 250`):
+
+```json
+{
+  "exchange": "bybit",
+  "symbol": "BTC-USD",
+  "market": "perp",
+  "side": "buy",
+  "quantity": "0.001",
+  "fallback": "abort",
+  "dryRun": true,
+  "instrument": "BTCUSDT",
+  "tick": "0.1",
+  "lot": "0.001",
+  "bid": "50020.4",
+  "ask": "50020.5",
+  "spreadBps": "0.01999182",
+  "initialPrice": "50020.4",
+  "ceilingPrice": "50070.4",
+  "postOnly": true,
+  "notionalUsd": "50.0204",
+  "checks": {
+    "allowlists": true,
+    "lot": true,
+    "minimum": true,
+    "notional": true
+  }
+}
+```
