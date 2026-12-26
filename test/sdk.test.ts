@@ -431,11 +431,54 @@ for (const exchange of exchanges)
         .slice(meta ? 1 : 0);
       const orders = [flow[1], flow[6], flow[11]];
       for (const i of [4, 9]) {
-        const { path, params: p } = flow[i];
-        assert(path.includes("123") || JSON.stringify(p).includes("123"));
+        const { path, params: p, headers: h } = flow[i];
+        const target =
+          p.orderId ??
+          p.order_id ??
+          p.order_ids?.[0] ??
+          p.ordId ??
+          p.txid ??
+          p.action?.cancels?.[0]?.o;
+        assert(
+          path.split("/").includes("123") || String(target) === "123",
+          exchange,
+        );
+        if (exchange === "gateio")
+          assert.equal(h["x-gate-channel-id"], "gateapinode");
+        if (exchange === "bitget")
+          assert.equal(h["x-channel-api-code"], "hbnni");
+        if (exchange === "bybit") assert.equal(h["x-referer"], "bybitapinode");
+        if (exchange === "kraken")
+          assert.equal(p.broker, "AA56 N84G TOOP ELJQ");
+        if (exchange === "kucoin")
+          assert.equal(
+            h["kc-api-partner"],
+            perp ? "NODESDKFUTURES" : "NODESDK",
+          );
       }
       for (const [i, { headers: h, params: p }] of orders.entries()) {
         const ioc = i === 2;
+        const config = p.order_configuration;
+        const cb = config?.limit_limit_gtc ?? config?.sor_limit_ioc;
+        const wire = p.action?.orders?.[0];
+        const price =
+          p.price ?? p.px ?? p.limitPrice ?? wire?.p ?? cb?.limit_price;
+        const size =
+          p.size ??
+          p.quantity ??
+          p.amount ??
+          p.qty ??
+          p.sz ??
+          p.volume ??
+          wire?.s ??
+          cb?.base_size;
+        assert.equal(String(price), ["100", "100.5", "101"][i]);
+        assert.equal(
+          String(size),
+          perp && ["okx", "gateio", "kucoin", "htx"].includes(exchange)
+            ? "20"
+            : "0.2",
+        );
         switch (exchange) {
           case "binance":
             assert.match(
@@ -547,7 +590,7 @@ test("partial fill during cancellation reduces the next order and stops on full 
     meta,
     book("100"),
     place,
-    status(false),
+    status(false, "0.04"),
     book("100.5"),
     cancel,
     status(true, "0.08"),
@@ -605,10 +648,89 @@ test("max reprices and rest retain ownership for manual reconciliation", async (
 test("timeout abort cancels the submitted order only", async (t) => {
   const { queue, run, meta, book, place, cancel, status, calls } =
     await harness(t, "binance", false);
-  queue.push(meta, book("100"), place, status(false), cancel, status(true));
+  queue.push(meta, book("100"), place, cancel, status(true));
   const r = await run({ pollMs: 500, timeoutMs: 10, fallback: "abort" });
   assert.equal(r.reason, "timeout");
-  assert.equal(calls[4].method, "DELETE");
-  assert.equal(calls[4].params.orderId, "123");
-  assert.equal(calls.length, 6);
+  assert.equal(calls[3].method, "DELETE");
+  assert.equal(calls[3].params.orderId, "123");
+  assert.equal(calls.length, 5);
+});
+for (const exchange of exchanges)
+  for (const perp of [false, true])
+    test(
+      "keyless simulation " + exchange + (perp ? " perp" : " spot"),
+      async (t) => {
+        const { queue, run, meta, book, calls, vars } = await harness(
+          t,
+          exchange,
+          perp,
+        );
+        if (meta) queue.push(meta);
+        queue.push(book("100"), book("102"));
+        const r = await run({ dryRun: undefined });
+        assert(r.plan.dryRun);
+        assert.equal(r.reason, "ceiling");
+        assert.equal(queue.length, 0);
+        for (const x of calls) {
+          assert(
+            exchange === "hyperliquid"
+              ? x.path === "/info"
+              : x.method === "GET",
+          );
+          assert(!JSON.stringify(x).includes(vars.API_KEY));
+        }
+      },
+    );
+test("unconfirmed cancellation never releases the next order", async (t) => {
+  const { queue, run, meta, book, place, cancel, status, calls, options } =
+    await harness(t, "binance", false);
+  queue.push(
+    meta,
+    book("100"),
+    place,
+    status(false),
+    book("100.5"),
+    cancel,
+    ...Array(4).fill(status(false)),
+  );
+  await assert.rejects(run(), /unknown/);
+  assert.equal(calls.filter((x) => x.method === "POST").length, 1);
+  assert.equal((await journal(options)).outstandingOrderId, "123");
+});
+test("sell IOC at the lower collar after a timeout", async (t) => {
+  const { queue, run, meta, book, place, cancel, status, calls } =
+    await harness(t, "binance", false);
+  queue.push(
+    meta,
+    book("100"),
+    place,
+    cancel,
+    status(true),
+    place,
+    status(true),
+  );
+  const r = await run({ side: "sell", pollMs: 500, timeoutMs: 10 });
+  assert.equal(r.reason, "timeout");
+  const ioc = calls[5].params;
+  assert.equal(ioc.timeInForce, "IOC");
+  assert.equal(ioc.side, "SELL");
+  assert.equal(ioc.price, "104");
+});
+test("a regression in cumulative fills blocks re-entry", async (t) => {
+  const { queue, run, meta, book, place, cancel, status, calls, options } =
+    await harness(t, "binance", false);
+  queue.push(
+    meta,
+    book("100"),
+    place,
+    status(false, "0.08"),
+    book("100.5"),
+    cancel,
+    status(true, "0.04"),
+  );
+  await assert.rejects(run(), /fill amount/);
+  assert.equal(calls.filter((x) => x.method === "POST").length, 1);
+  const j = await journal(options);
+  assert.equal(j.entries.find((x) => x.event === "partial")?.quantity, "0.12");
+  assert(j.needsReconciliation);
 });

@@ -50,6 +50,12 @@ export function decimal(value: unknown) {
     typeof value === "string" || typeof value === "number",
     "Expected a decimal",
   );
+  if (typeof value === "string")
+    check(
+      value.length <= 100 &&
+        /^(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)(?:e[+-]?[0-9]+)?$/i.test(value),
+      "Invalid decimal",
+    );
   const d = new D(value);
   check(
     d.isFinite() && d.gte(0) && d.e < 32 && d.dp() <= 30,
@@ -63,6 +69,10 @@ export function positive(value: unknown) {
   return d;
 }
 export function step(places: unknown) {
+  check(
+    typeof places === "number" ||
+      (typeof places === "string" && /^-?\d+$/.test(places)),
+  );
   const n = Number(places);
   check(Number.isInteger(n) && n >= -20 && n <= 24);
   return new D(10).pow(-n).toFixed();
@@ -75,6 +85,10 @@ export function numeric(value: string) {
     "SDK number out of range",
   );
   return n;
+}
+export function numericId(id: string) {
+  check(/^[1-9][0-9]*$/.test(id), "Invalid numeric order ID");
+  return numeric(id);
 }
 function pair(s: string) {
   const m = /^([A-Z0-9]{1,16})[-/_]?(USDT|USDC|USD)$/.exec(s.toUpperCase());
@@ -94,13 +108,13 @@ export function normalize(o: Options) {
     "Invalid exchange, market, side or fallback",
   );
   check(
-    !o.allowExchanges ||
+    o.allowExchanges === undefined ||
       (Array.isArray(o.allowExchanges) &&
         o.allowExchanges.includes(o.exchange)),
     "Exchange denied",
   );
   check(
-    !o.allowSymbols ||
+    o.allowSymbols === undefined ||
       (Array.isArray(o.allowSymbols) &&
         o.allowSymbols.map(pair).includes(symbol)),
     "Symbol denied",

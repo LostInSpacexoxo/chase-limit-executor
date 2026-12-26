@@ -21,7 +21,7 @@
     "chase-limit-executor": "dist/cli.js"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.check.json",
     "build": "tsc",
     "lint": "prettier --check .",
     "test": "tsx --test test/*.test.ts",

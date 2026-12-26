@@ -1,4 +1,5 @@
 import {
+  exchanges,
   makePlan,
   normalize,
   snapshot,
@@ -47,7 +48,6 @@ export function journal(options: JournalOptions) {
   return safe(() => readJournal(options));
 }
 
-import { exchanges } from "./core.js";
 export function quoteAll(options: Omit<Options, "exchange">) {
   return Promise.all(
     exchanges.map(async (exchange) => {

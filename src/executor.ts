@@ -3,6 +3,7 @@ import {
   check,
   D,
   decimal,
+  disclosure,
   makePlan,
   normalize,
   SafeError,
@@ -21,13 +22,23 @@ export async function execute(options: Options, baseUrl?: string) {
   let venue: Venue | undefined;
   let cancelling = false;
   try {
-    const v = (venue = await connect(c, baseUrl));
+    const v = await connect(c, baseUrl);
+    venue = v;
     const plan = makePlan(c, snapshot(c, v.specs, await v.book()));
     const deadline = performance.now() + c.timeoutMs;
     const remainingTime = () => Math.max(0, deadline - performance.now());
+    // Race reads only. A submission must be accounted for even if it runs late.
+    async function untilDeadline<T>(request: Promise<T>) {
+      const timer = new AbortController();
+      return Promise.race([
+        request,
+        delay(Math.ceil(remainingTime()), undefined, { signal: timer.signal }),
+      ]).finally(() => timer.abort());
+    }
     let reprices = 0,
       serial = 0;
     let remaining = new D(plan.quantity),
+      observed = new D(0),
       spent = new D(0),
       working = new D(plan.initialPrice);
     const ceiling = new D(plan.ceilingPrice);
@@ -76,12 +87,26 @@ export async function execute(options: Options, baseUrl?: string) {
         if (attempt) await delay(100);
         const status = c.dryRun
           ? { closed: mustClose, filled: "0" }
-          : await v.status(id);
-        if (!status.closed) continue;
+          : mustClose
+            ? await v.status(id)
+            : await untilDeadline(v.status(id));
+        if (!status) return false;
         const filled = decimal(status.filled).mul(plan.contractSize);
-        check(filled.lte(remaining), "Unexpected fill amount");
-        remaining = remaining.sub(filled);
-        spent = spent.add(filled.mul(working));
+        const delta = filled.minus(observed);
+        check(delta.gte(0) && delta.lte(remaining), "Unexpected fill amount");
+        remaining = remaining.sub(delta);
+        spent = spent.add(delta.mul(working));
+        observed = filled;
+        if (!status.closed) {
+          if (delta.gt(0))
+            log.record("partial", {
+              orderId: id,
+              filled: filled.toFixed(),
+              quantity: remaining.toFixed(),
+            });
+          continue;
+        }
+        observed = new D(0);
         orderId = undefined;
         log.record("closed", {
           orderId: id,
@@ -102,6 +127,7 @@ export async function execute(options: Options, baseUrl?: string) {
     }
     function finish(reason: string) {
       const result = {
+        ...(c.exchange === "hyperliquid" && !c.dryRun ? { disclosure } : {}),
         idempotencyKey: log.key,
         reason: remaining.isZero() ? "filled" : reason,
         orderId,
@@ -129,13 +155,10 @@ export async function execute(options: Options, baseUrl?: string) {
     await place(working);
     for (;;) {
       await delay(Math.min(c.pollMs, Math.ceil(remainingTime())));
+      if (!remainingTime()) return await fallback("timeout");
       if (await reconcile(false)) return finish("closed");
       if (!remainingTime()) return await fallback("timeout");
-      const timer = new AbortController();
-      const b = await Promise.race([
-        v.book(),
-        delay(Math.ceil(remainingTime()), undefined, { signal: timer.signal }),
-      ]).finally(() => timer.abort());
+      const b = await untilDeadline(v.book());
       if (!b) return await fallback("timeout");
       const q = snapshot(c, v.specs, b);
       if (!remainingTime()) return await fallback("timeout");

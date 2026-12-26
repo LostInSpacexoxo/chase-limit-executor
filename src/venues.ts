@@ -3,6 +3,7 @@ import {
   D,
   decimal,
   numeric,
+  numericId,
   spec,
   state,
   step,
@@ -120,9 +121,9 @@ export async function connect(c: Config, baseUrl?: string): Promise<Venue> {
                 );
           return result.orderId;
         },
-        cancel: (id) => client.cancelOrder({ symbol, orderId: numeric(id) }),
+        cancel: (id) => client.cancelOrder({ symbol, orderId: numericId(id) }),
         async status(id) {
-          const o = await client.getOrder({ symbol, orderId: numeric(id) });
+          const o = await client.getOrder({ symbol, orderId: numericId(id) });
           return state(id, o.orderId, o.status, o.executedQty, [
             "FILLED",
             "CANCELED",

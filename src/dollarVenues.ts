@@ -2,6 +2,7 @@ import {
   check,
   D,
   numeric,
+  numericId,
   spec,
   state,
   step,
@@ -18,6 +19,10 @@ export async function dollarVenues(
 ): Promise<Venue> {
   const { side, exchange } = c;
   const perp = c.market === "perp";
+  if (exchange === "hyperliquid" || (exchange === "coinbase" && perp))
+    check(quote !== "USDT", "Unsupported quote currency");
+  if (exchange === "kraken" && perp)
+    check(quote === "USD", "Unsupported quote currency");
   if (exchange === "coinbase") {
     const { CBAdvancedTradeClient } = await import("coinbase-api");
     const client = new CBAdvancedTradeClient(auth, net);
@@ -198,7 +203,7 @@ export async function dollarVenues(
       return "resting" in o ? o.resting.oid : o.filled.oid;
     },
     cancel: (id) =>
-      client.cancelOrders({ cancels: [{ a: coin, o: numeric(id) }] }),
+      client.cancelOrders({ cancels: [{ a: coin, o: numericId(id) }] }),
     async status(id) {
       const r = await client.getOrderStatus({ oid: id });
       check(r.status === "order");

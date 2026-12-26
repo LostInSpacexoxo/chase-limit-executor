@@ -18,6 +18,7 @@ export type EventName =
   | "place"
   | "resting"
   | "cancel"
+  | "partial"
   | "closed"
   | "reprice"
   | "fallback"
