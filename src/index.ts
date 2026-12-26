@@ -46,3 +46,16 @@ export function run(options: Options) {
 export function journal(options: JournalOptions) {
   return safe(() => readJournal(options));
 }
+
+import { exchanges } from "./core.js";
+export function quoteAll(options: Omit<Options, "exchange">) {
+  return Promise.all(
+    exchanges.map(async (exchange) => {
+      try {
+        return await quote({ ...options, exchange });
+      } catch {
+        return { exchange, error: "Quote unavailable" };
+      }
+    }),
+  );
+}
