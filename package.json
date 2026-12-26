@@ -1,0 +1,50 @@
+{
+  "name": "chase-limit-executor",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": "github:LostInSpacexoxo/chase-limit-executor",
+  "description": "BBO post-only chase-limit CLI and ESM library for ten exchanges",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "chase-limit-executor": "dist/cli.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "lint": "prettier --check .",
+    "test": "tsx --test test/*.test.ts",
+    "test:live": "node scripts/live.mjs",
+    "verify:package": "npm run build && node scripts/verify.mjs"
+  },
+  "dependencies": {
+    "@siebly/htx-api": "1.2.1",
+    "@siebly/hyperliquid-api": "1.2.0",
+    "@siebly/kraken-api": "1.3.1",
+    "binance": "3.9.0",
+    "bitget-api": "3.4.1",
+    "bybit-api": "4.10.2",
+    "coinbase-api": "1.6.0",
+    "decimal.js": "10.6.0",
+    "gateio-api": "1.9.0",
+    "kucoin-api": "2.8.1",
+    "okx-api": "3.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}
