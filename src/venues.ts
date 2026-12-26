@@ -46,7 +46,7 @@ export async function connect(c: Config, baseUrl?: string): Promise<Venue> {
     "Missing exchange credentials",
   );
   const auth = { baseUrl, apiKey, apiSecret };
-  const net = { timeout: Math.min(10000, c.timeoutMs), maxRedirects: 0 };
+  const net = { timeout: 10000, maxRedirects: 0 };
   if (
     exchange === "kraken" ||
     exchange === "coinbase" ||
